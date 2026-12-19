@@ -507,7 +507,7 @@ body:not(.authed-active) nav.bottom{display:none!important}
           <button class="link-btn" id="switchModeBtn" type="button">Já tenho conta — entrar</button>
           <button class="link-btn" id="forgotBtn" type="button" hidden>Esqueci minha senha</button>
         </div>
-        <p class="auth-fine">Sem cartão no cadastro. Depois dos 3 dias grátis, continue a partir de R$ 6,66/mês no plano anual (mensal R$ 19,90 · trimestral R$ 39,90 · anual R$ 79,90), pagamento online em breve.</p>
+        <p class="auth-fine">Sem cartão no cadastro. Depois dos 3 dias grátis, continue a partir de R$ 6,66/mês no plano anual (mensal R$ 19,90 · trimestral R$ 39,90 · anual R$ 79,90), com pagamento online.</p>
       </div>
       <div id="resetMain" hidden>
         <h2>Criar nova senha</h2>
@@ -537,7 +537,7 @@ body:not(.authed-active) nav.bottom{display:none!important}
     <div class="lock-badge" aria-hidden="true">🔒</div>
     <h2 id="paywallTitle">Seu teste de 3 dias terminou</h2>
     <p id="paywallText">Esperamos que você tenha gostado do começo do desafio! Seu progresso está salvo na sua conta.</p>
-    <p>Escolha um plano para continuar os 21 dias — desafio completo, cardápio, treino e seu progresso salvo. Toque em <strong>“Assinar”</strong> no plano que você quer — o pagamento online será liberado em breve e, assim que for confirmado, seu acesso é liberado.</p>
+    <p>Escolha um plano para continuar os 21 dias — desafio completo, cardápio, treino e seu progresso salvo. Toque em <strong>“Assinar”</strong> no plano que você quer: o pagamento abre em uma nova página e, assim que for confirmado, seu acesso é liberado.</p>
     <div class="plans-grid" id="paywallPlans"></div>
     <p class="plans-note">Todos os planos liberam o app completo — muda só o tempo de acesso e o preço. Quando o período do plano acabar, você só renova se quiser continuar.</p>
     <div class="auth-msg plans-msg" id="paywallMsg" role="status"></div>
@@ -821,7 +821,7 @@ body:not(.authed-active) nav.bottom{display:none!important}
       <div class="sec-head">
         <p class="kicker">Planos</p>
         <h2>Continue depois dos 3 dias grátis</h2>
-        <p>Seu teste libera o app completo por 3 dias, sem cartão. Para seguir com o desafio, o cardápio, o treino e seu progresso salvo, escolha um plano e toque em “Assinar” — o pagamento online será liberado em breve e o acesso é liberado após a confirmação.</p>
+        <p>Seu teste libera o app completo por 3 dias, sem cartão. Para seguir com o desafio, o cardápio, o treino e seu progresso salvo, escolha um plano e toque em “Assinar” — o pagamento abre em uma nova página e o acesso é liberado após a confirmação.</p>
       </div>
       <p class="plan-status" id="planStatus" role="status"></p>
       <div class="plans-grid" id="appPlans"></div>
@@ -843,7 +843,7 @@ body:not(.authed-active) nav.bottom{display:none!important}
         <details><summary>Sou sedentário(a). Consigo fazer o treino?</summary><p class="a">Sim. Comece pelo nível Iniciante, use a cadeira de apoio e caminhe nos dias de movimento leve. Se algum exercício doer, troque pela versão adaptada indicada na lista. Vá no seu ritmo: constância vale mais que intensidade.</p></details>
         <details><summary>Posso fazer se tenho diabetes, pressão alta ou estou grávida?</summary><p class="a">Nesses casos, fale com seu médico ou nutricionista antes de começar qualquer plano de emagrecimento ou exercício. Este app é um guia de hábitos saudáveis para adultos em geral e não substitui acompanhamento profissional.</p></details>
         <details><summary>E depois do Dia 21?</summary><p class="a">Repita o ciclo! Muita gente faz 2 ou 3 voltas de 21 dias, subindo o nível do treino a cada volta. O Dia 20 do desafio te ajuda a montar esse plano de continuação.</p></details>
-        <details><summary>Como funcionam os 3 dias grátis e os planos?</summary><p class="a">Ao criar sua conta, você tem 3 dias de acesso completo ao desafio, sem precisar de cartão. Depois, escolha um plano na seção “Planos” do app: mensal por R$ 19,90/mês, trimestral por R$ 39,90 a cada 3 meses (R$ 13,30/mês) ou anual por R$ 79,90 a cada 12 meses (R$ 6,66/mês). O pagamento online será liberado em breve — e seu progresso fica salvo na conta o tempo todo.</p></details>
+        <details><summary>Como funcionam os 3 dias grátis e os planos?</summary><p class="a">Ao criar sua conta, você tem 3 dias de acesso completo ao desafio, sem precisar de cartão. Depois, escolha um plano na seção “Planos” do app: mensal por R$ 19,90/mês, trimestral por R$ 39,90 a cada 3 meses (R$ 13,30/mês) ou anual por R$ 79,90 a cada 12 meses (R$ 6,66/mês). O pagamento é feito online, na página segura do plano escolhido — e seu progresso fica salvo na conta o tempo todo.</p></details>
         <details><summary>Preciso comprar suplemento ou produto especial?</summary><p class="a">Não. O desafio foi feito só com comida comum de mercado e feira, água e o peso do próprio corpo. Se alguém tentar te vender um “atalho”, desconfie.</p></details>
       </div>
 
@@ -1298,9 +1298,12 @@ updateDash();
    progresso salvo por conta e trava após o teste sem pagamento. */
 var SUPABASE_URL = "https://ddbsoatnklpwgrokrnlm.supabase.co";
 var SUPABASE_KEY = "sb_publishable_p3xdk6YopoYvhdnlCkHwBw_97UMleeM"; // chave pública (publishable)
-/* Link de pagamento de cada plano: preencher quando o dono enviar.
-   Ex.: mensal: "https://..." — vazio mostra o aviso "em breve". */
-var PAYMENT_LINKS = { mensal: "", trimestral: "", anual: "" };
+/* Link de pagamento de cada plano (PaggPay, enviados pelo dono). */
+var PAYMENT_LINKS = {
+  mensal: "https://pay.paggpay.com/p/8V2RH7TM",
+  trimestral: "https://pay.paggpay.com/p/RX6Q6ERG",
+  anual: "https://pay.paggpay.com/p/XCY9PZZ9"
+};
 var TRIAL_DAYS = 3;
 var sb = null;
 var currentUser = null;
@@ -1617,7 +1620,7 @@ function renderPlansInto(containerId, msgFn){
       if(link){
         window.open(link, "_blank", "noopener");
       }else{
-        msgFn("O pagamento online do plano " + plan.name + " (" + plan.totalText + ") será liberado em breve. Seu progresso continua salvo na sua conta — volte aqui em alguns dias para assinar.", "ok");
+        msgFn("Não foi possível abrir o pagamento do plano " + plan.name + " (" + plan.totalText + ") agora. Seu progresso continua salvo na sua conta — tente de novo em alguns instantes.", "err");
       }
     });
     box.appendChild(card);
