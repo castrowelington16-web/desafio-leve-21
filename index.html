@@ -362,12 +362,42 @@ body:not(.authed-active) nav.bottom{display:none!important}
 .trial-banner{margin-top:20px;background:var(--card2);border:1.5px solid var(--line);border-radius:18px;padding:14px 18px;display:flex;justify-content:space-between;align-items:center;gap:8px 18px;flex-wrap:wrap;font-weight:900}
 .trial-banner .save-status{color:var(--muted);font-size:.88rem;font-weight:800}
 .paywall-wrap{padding-top:48px;padding-bottom:64px}
-.paywall-card{max-width:640px;margin:0 auto;padding:40px 32px;text-align:center}
+.paywall-card{max-width:1020px;margin:0 auto;padding:40px 32px;text-align:center}
 .lock-badge{width:76px;height:76px;border-radius:50%;background:var(--pink);display:grid;place-items:center;font-size:2.1rem;margin:0 auto 20px}
 .paywall-card h2{font-size:clamp(1.7rem,4vw,2.3rem);font-weight:800;margin-bottom:12px}
-.paywall-card p{color:var(--muted);font-weight:600;margin-bottom:14px}
-.paywall-actions{display:grid;gap:12px;margin-top:24px}
+.paywall-card>p{color:var(--muted);font-weight:600;margin:0 auto 14px;max-width:62ch}
+.paywall-actions{display:grid;gap:12px;margin:24px auto 0;max-width:460px}
 .paywall-actions .btn{width:100%}
+
+/* ---------- planos ---------- */
+.plans-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:28px;text-align:left;align-items:stretch}
+.plan-card{position:relative;display:flex;flex-direction:column;background:var(--bg);border:2px solid var(--line);border-radius:24px;padding:28px 24px 24px}
+.plan-card.featured{border-color:var(--coral);background:var(--card);box-shadow:var(--shadow)}
+.plan-card.current{border-color:var(--green)}
+.plan-badge{position:absolute;top:-14px;left:50%;transform:translateX(-50%);white-space:nowrap;background:var(--coral);color:#fff;font-weight:900;font-size:.8rem;border-radius:999px;padding:6px 14px;box-shadow:0 8px 18px color-mix(in srgb,var(--coral) 40%, transparent)}
+.plan-badge.best{background:var(--green)}
+.plan-badge.mine{background:var(--ink);color:var(--bg)}
+@media (prefers-color-scheme:dark){.plan-badge{color:#2a1208}.plan-badge.best{color:#0b2018}.plan-badge.mine{color:var(--bg)}}
+.plan-name{font-family:"Bricolage Grotesque","Nunito Sans",sans-serif;font-size:1.35rem;font-weight:800}
+.plan-period{color:var(--muted);font-weight:800;font-size:.92rem;margin-bottom:14px}
+.plan-price{font-family:"Bricolage Grotesque","Nunito Sans",sans-serif;font-weight:800;line-height:1}
+.plan-price .cur{font-size:1.05rem;vertical-align:.55em;margin-right:2px}
+.plan-price .val{font-size:2.7rem}
+.plan-price .per{font-size:.95rem;color:var(--muted);font-weight:800}
+.plan-equiv{margin-top:9px;font-weight:900;color:var(--green2)}
+.plan-save{color:var(--muted);font-weight:700;font-size:.9rem;margin-top:2px}
+.plan-feats{list-style:none;margin:18px 0 22px;padding:16px 0 0;border-top:1.5px dashed var(--line);display:grid;gap:9px;font-weight:700;font-size:.96rem}
+.plan-feats li{padding-left:28px;position:relative}
+.plan-feats li::before{content:"✓";position:absolute;left:0;top:1px;width:20px;height:20px;border-radius:50%;background:var(--bg2);color:var(--green2);display:grid;place-items:center;font-size:.72rem;font-weight:900}
+.plan-card .btn{margin-top:auto;width:100%;padding:14px 12px}
+.plans-note{color:var(--muted);font-weight:700;font-size:.93rem;margin:20px auto 0;max-width:64ch;text-align:center}
+.plan-status{display:none;background:var(--bg2);border:1.5px solid var(--green);border-radius:16px;padding:14px 18px;font-weight:900;margin-bottom:6px}
+.plan-status.show{display:block}
+.plans-msg{margin-top:16px}
+@media (max-width:900px){
+  .plans-grid{grid-template-columns:1fr;max-width:440px;margin-left:auto;margin-right:auto}
+  .plan-card{padding:26px 22px 22px}
+}
 @media (max-width:900px){
   .account{margin-left:auto}
   .auth-grid{grid-template-columns:1fr;gap:24px}
@@ -406,6 +436,7 @@ body:not(.authed-active) nav.bottom{display:none!important}
       <a href="#cardapio">Cardápio</a>
       <a href="#treino">Treino</a>
       <a href="#medidas">Medidas</a>
+      <a href="#planos">Planos</a>
     </nav>
     <div class="account" id="accountArea" hidden>
       <span class="avatar" id="accountAvatar" aria-hidden="true">?</span>
@@ -476,7 +507,7 @@ body:not(.authed-active) nav.bottom{display:none!important}
           <button class="link-btn" id="switchModeBtn" type="button">Já tenho conta — entrar</button>
           <button class="link-btn" id="forgotBtn" type="button" hidden>Esqueci minha senha</button>
         </div>
-        <p class="auth-fine">Sem cartão no cadastro. Depois dos 3 dias grátis, o acesso continua com o pagamento confirmado.</p>
+        <p class="auth-fine">Sem cartão no cadastro. Depois dos 3 dias grátis, continue a partir de R$ 6,66/mês no plano anual (mensal R$ 19,90 · trimestral R$ 39,90 · anual R$ 79,90), pago via Pix pelo WhatsApp.</p>
       </div>
       <div id="resetMain" hidden>
         <h2>Criar nova senha</h2>
@@ -504,12 +535,13 @@ body:not(.authed-active) nav.bottom{display:none!important}
 <section class="wrap paywall-wrap" id="paywallView" hidden>
   <div class="card paywall-card">
     <div class="lock-badge" aria-hidden="true">🔒</div>
-    <h2>Seu teste de 3 dias terminou</h2>
+    <h2 id="paywallTitle">Seu teste de 3 dias terminou</h2>
     <p id="paywallText">Esperamos que você tenha gostado do começo do desafio! Seu progresso está salvo na sua conta.</p>
-    <p>Para continuar os 21 dias — desafio completo, cardápio, treino e seu progresso — fale no WhatsApp, receba as instruções de pagamento e o acesso é liberado assim que o pagamento for confirmado.</p>
-    <div class="auth-msg" id="paywallMsg" role="status"></div>
+    <p>Escolha um plano para continuar os 21 dias — desafio completo, cardápio, treino e seu progresso salvo. Toque em <strong>“Assinar pelo WhatsApp”</strong>, receba as instruções de pagamento via Pix e o acesso é liberado assim que o pagamento for confirmado.</p>
+    <div class="plans-grid" id="paywallPlans"></div>
+    <p class="plans-note">Pagamento via Pix, sem renovação automática: quando o período do plano acabar, você só renova se quiser continuar. Todos os planos liberam o app completo — muda só o tempo de acesso e o preço.</p>
+    <div class="auth-msg plans-msg" id="paywallMsg" role="status"></div>
     <div class="paywall-actions">
-      <a class="btn btn-green" id="whatsappBtn" href="#" target="_blank" rel="noopener">💬 Liberar meu acesso no WhatsApp</a>
       <button class="btn btn-ghost" id="verifyPaidBtn" type="button">Já paguei — verificar meu acesso</button>
       <button class="link-btn" id="paywallLogout" type="button">Sair da conta</button>
     </div>
@@ -520,6 +552,7 @@ body:not(.authed-active) nav.bottom{display:none!important}
   <div class="wrap">
     <div class="trial-banner" id="trialBanner">
       <span id="trialText">Bem-vindo(a) ao Leve em 21!</span>
+      <a href="#planos" style="color:var(--coral-d);text-decoration:underline;text-underline-offset:3px">Ver planos</a>
       <span class="save-status" id="saveStatus"></span>
     </div>
     <div class="install-card" hidden>
@@ -782,6 +815,21 @@ body:not(.authed-active) nav.bottom{display:none!important}
     </div>
   </section>
 
+  <!-- PLANOS -->
+  <section class="sec" id="planos">
+    <div class="wrap">
+      <div class="sec-head">
+        <p class="kicker">Planos</p>
+        <h2>Continue depois dos 3 dias grátis</h2>
+        <p>Seu teste libera o app completo por 3 dias, sem cartão. Para seguir com o desafio, o cardápio, o treino e seu progresso salvo, escolha um plano e assine pelo WhatsApp — o pagamento é via Pix e o acesso é liberado após a confirmação.</p>
+      </div>
+      <p class="plan-status" id="planStatus" role="status"></p>
+      <div class="plans-grid" id="appPlans"></div>
+      <p class="plans-note">Pagamento via Pix, sem renovação automática: quando o período do plano acabar, você só renova se quiser continuar. Todos os planos liberam o app completo — muda só o tempo de acesso e o preço.</p>
+      <div class="auth-msg plans-msg" id="plansMsg" role="status"></div>
+    </div>
+  </section>
+
   <!-- FAQ -->
   <section class="sec" id="duvidas">
     <div class="wrap">
@@ -795,7 +843,7 @@ body:not(.authed-active) nav.bottom{display:none!important}
         <details><summary>Sou sedentário(a). Consigo fazer o treino?</summary><p class="a">Sim. Comece pelo nível Iniciante, use a cadeira de apoio e caminhe nos dias de movimento leve. Se algum exercício doer, troque pela versão adaptada indicada na lista. Vá no seu ritmo: constância vale mais que intensidade.</p></details>
         <details><summary>Posso fazer se tenho diabetes, pressão alta ou estou grávida?</summary><p class="a">Nesses casos, fale com seu médico ou nutricionista antes de começar qualquer plano de emagrecimento ou exercício. Este app é um guia de hábitos saudáveis para adultos em geral e não substitui acompanhamento profissional.</p></details>
         <details><summary>E depois do Dia 21?</summary><p class="a">Repita o ciclo! Muita gente faz 2 ou 3 voltas de 21 dias, subindo o nível do treino a cada volta. O Dia 20 do desafio te ajuda a montar esse plano de continuação.</p></details>
-        <details><summary>Como funcionam os 3 dias grátis?</summary><p class="a">Ao criar sua conta, você tem 3 dias de acesso completo ao desafio, sem precisar de cartão. Depois desse período, o conteúdo só continua liberado com o pagamento confirmado — seu progresso fica salvo na conta enquanto isso. Para liberar, é só falar no WhatsApp indicado na tela de pagamento do app.</p></details>
+        <details><summary>Como funcionam os 3 dias grátis e os planos?</summary><p class="a">Ao criar sua conta, você tem 3 dias de acesso completo ao desafio, sem precisar de cartão. Depois, escolha um plano na seção “Planos” do app: mensal por R$ 19,90/mês, trimestral por R$ 39,90 a cada 3 meses (R$ 13,30/mês) ou anual por R$ 79,90 a cada 12 meses (R$ 6,66/mês). O pagamento é via Pix, combinado pelo WhatsApp, sem renovação automática — e seu progresso fica salvo na conta o tempo todo.</p></details>
         <details><summary>Preciso comprar suplemento ou produto especial?</summary><p class="a">Não. O desafio foi feito só com comida comum de mercado e feira, água e o peso do próprio corpo. Se alguém tentar te vender um “atalho”, desconfie.</p></details>
       </div>
 
@@ -822,6 +870,7 @@ body:not(.authed-active) nav.bottom{display:none!important}
   <a href="#cardapio"><span class="bi">🥗</span>Cardápio</a>
   <a href="#treino"><span class="bi">🏃</span>Treino</a>
   <a href="#medidas"><span class="bi">⚖️</span>Medidas</a>
+  <a href="#planos"><span class="bi">💚</span>Planos</a>
 </nav>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
@@ -1482,14 +1531,153 @@ function fmtDateTime(d){
   return d.toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"})
     + " às " + d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
 }
+function fmtDateFull(d){
+  return d.toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit",year:"numeric"});
+}
+
+/* ---------- planos (preços de lançamento) ---------- */
+var PLANS = [
+  { id:"mensal", name:"Mensal", period:"Acesso por 1 mês",
+    price:"19,90", per:"/mês", totalText:"R$ 19,90 por mês",
+    equiv:"Para começar sem compromisso", save:"Renove mês a mês, só se quiser.",
+    badge:"", badgeClass:"", featured:false },
+  { id:"trimestral", name:"Trimestral", period:"Acesso por 3 meses",
+    price:"39,90", per:"/3 meses", totalText:"R$ 39,90 por 3 meses",
+    equiv:"Equivale a R$ 13,30/mês", save:"Economize R$ 19,80 em relação ao mensal.",
+    badge:"⭐ Mais escolhido", badgeClass:"", featured:true },
+  { id:"anual", name:"Anual", period:"Acesso por 12 meses",
+    price:"79,90", per:"/12 meses", totalText:"R$ 79,90 por 12 meses",
+    equiv:"Equivale a R$ 6,66/mês", save:"Economize R$ 158,90 em relação ao mensal.",
+    badge:"🏆 Melhor custo", badgeClass:" best", featured:false }
+];
+var PLAN_FEATS = [
+  "Desafio completo de 21 dias",
+  "Cardápio de 7 dias + lista de compras",
+  "Treino em casa com cronômetro",
+  "Progresso salvo na sua conta"
+];
+function planLabel(id){
+  for(var i=0;i<PLANS.length;i++) if(PLANS[i].id === id) return PLANS[i].name;
+  return id ? String(id) : "";
+}
+function planExpiresAt(){
+  if(!currentProfile || !currentProfile.plan_expires_at) return null;
+  var d = new Date(currentProfile.plan_expires_at);
+  return isNaN(d.getTime()) ? null : d;
+}
+function isPaidActive(){
+  if(!currentProfile || !currentProfile.paid) return false;
+  var exp = planExpiresAt();
+  return !exp || exp.getTime() > Date.now();
+}
+function isPaidExpired(){
+  if(!currentProfile || !currentProfile.paid) return false;
+  var exp = planExpiresAt();
+  return !!exp && exp.getTime() <= Date.now();
+}
+function whatsappNumber(){
+  var numero = String(WHATSAPP_DONO || "").replace(/\D/g,"");
+  return (!numero || /^550+$/.test(numero)) ? "" : numero;
+}
+function planWhatsappLink(plan){
+  var numero = whatsappNumber();
+  if(!numero) return "#";
+  var renovando = isPaidExpired() || isPaidActive();
+  var texto = "Olá! Quero " + (renovando ? "renovar meu acesso com o" : "assinar o")
+    + " plano " + plan.name + " do Leve em 21 (" + plan.totalText + "). "
+    + "Meu e-mail de cadastro é: " + (currentUser ? currentUser.email : "")
+    + ". Pode me passar as instruções de pagamento via Pix?";
+  return "https://wa.me/" + numero + "?text=" + encodeURIComponent(texto);
+}
+function plansMsg(text,type){
+  var m = $("plansMsg");
+  if(!m) return;
+  m.textContent = text || "";
+  m.className = "auth-msg plans-msg" + (text ? " show " + (type || "err") : "");
+}
+function renderPlansInto(containerId, msgFn){
+  var box = $(containerId);
+  if(!box) return;
+  box.innerHTML = "";
+  var active = isPaidActive();
+  var currentPlan = currentProfile ? currentProfile.plan : null;
+  PLANS.forEach(function(plan){
+    var isCurrent = active && currentPlan === plan.id;
+    var card = document.createElement("div");
+    card.className = "plan-card" + (plan.featured ? " featured" : "") + (isCurrent ? " current" : "");
+    var badge = isCurrent
+      ? "<span class='plan-badge mine'>✓ Seu plano atual</span>"
+      : (plan.badge ? "<span class='plan-badge" + plan.badgeClass + "'>" + plan.badge + "</span>" : "");
+    var feats = PLAN_FEATS.map(function(f){ return "<li>" + f + "</li>"; }).join("");
+    var btnText = isCurrent ? "💬 Renovar pelo WhatsApp" : "💬 Assinar pelo WhatsApp";
+    card.innerHTML = badge
+      + "<div class='plan-name'>Plano " + plan.name + "</div>"
+      + "<div class='plan-period'>" + plan.period + "</div>"
+      + "<div class='plan-price'><span class='cur'>R$</span><span class='val'>" + plan.price + "</span><span class='per'>" + plan.per + "</span></div>"
+      + "<div class='plan-equiv'>" + plan.equiv + "</div>"
+      + "<div class='plan-save'>" + plan.save + "</div>"
+      + "<ul class='plan-feats'>" + feats + "</ul>"
+      + "<a class='btn " + (plan.featured ? "btn-coral" : "btn-green") + "' target='_blank' rel='noopener'>" + btnText + "</a>";
+    var btn = card.querySelector("a.btn");
+    btn.href = planWhatsappLink(plan);
+    btn.setAttribute("aria-label", btnText.replace("💬 ","") + " — plano " + plan.name + ", " + plan.totalText);
+    if(!whatsappNumber()){
+      btn.addEventListener("click", function(ev){
+        ev.preventDefault();
+        msgFn("O WhatsApp para pagamento ainda será configurado pelo responsável do app. Seu progresso continua salvo na sua conta.", "ok");
+      });
+    }
+    box.appendChild(card);
+  });
+}
+function renderPlans(){
+  renderPlansInto("paywallPlans", paywallMsg);
+  renderPlansInto("appPlans", plansMsg);
+  var status = $("planStatus");
+  if(!status) return;
+  if(isPaidActive()){
+    var exp = planExpiresAt();
+    var label = planLabel(currentProfile.plan);
+    status.textContent = "✅ Seu acesso está liberado"
+      + (label ? " no plano " + label : "")
+      + (exp ? ", válido até " + fmtDateFull(exp) + "." : ".")
+      + " Para renovar ou trocar de plano, é só tocar em um dos planos abaixo.";
+    status.className = "plan-status show";
+  }else{
+    status.textContent = "";
+    status.className = "plan-status";
+  }
+}
 function evaluateAccess(){
   if(!currentUser || !currentProfile) return;
   var name = firstName();
   $("accountAvatar").textContent = (name || "?").charAt(0).toUpperCase();
   if(trialTimer) clearInterval(trialTimer);
-  if(currentProfile.paid){
-    $("trialText").textContent = "Olá, " + name + "! 👋 Acesso liberado — bom desafio!";
+  renderPlans();
+  if(isPaidActive()){
+    var exp = planExpiresAt();
+    var label = planLabel(currentProfile.plan);
+    $("trialText").textContent = "Olá, " + name + "! 👋 Acesso liberado"
+      + (label ? " · plano " + label : "")
+      + (exp ? " até " + fmtDateFull(exp) : "")
+      + " — bom desafio!";
     showView("app");
+    if(exp){
+      trialTimer = setInterval(function(){
+        if(isPaidExpired()) evaluateAccess();
+      }, 60000);
+    }
+    return;
+  }
+  if(isPaidExpired()){
+    var exp2 = planExpiresAt();
+    var label2 = planLabel(currentProfile.plan);
+    $("paywallTitle").textContent = "Seu plano venceu — hora de renovar 🔄";
+    $("paywallText").textContent = name + ", seu plano" + (label2 ? " " + label2 : "")
+      + " venceu em " + fmtDateFull(exp2) + ". Seu progresso está salvo na sua conta ("
+      + currentUser.email + ") e continua de onde parou assim que você renovar.";
+    paywallMsg("");
+    showView("paywall");
     return;
   }
   var end = trialEnd();
@@ -1500,34 +1688,18 @@ function evaluateAccess(){
       ? "faltam " + daysLeft + " dias de teste grátis"
       : "é o último dia do seu teste grátis";
     $("trialText").textContent = "Olá, " + name + "! 👋 " + quando.charAt(0).toUpperCase() + quando.slice(1)
-      + " (até " + fmtDateTime(end) + ").";
+      + " (até " + fmtDateTime(end) + "). Veja os planos para continuar →";
     showView("app");
     trialTimer = setInterval(function(){
-      if(currentProfile && !currentProfile.paid && trialEnd().getTime() <= Date.now()) evaluateAccess();
+      if(currentProfile && !isPaidActive() && trialEnd().getTime() <= Date.now()) evaluateAccess();
     }, 60000);
   }else{
+    $("paywallTitle").textContent = "Seu teste de 3 dias terminou";
     $("paywallText").textContent = name + ", esperamos que você tenha gostado do começo do desafio! "
       + "Seu progresso está salvo na sua conta (" + currentUser.email + ") e continua de onde parou assim que o acesso for liberado.";
-    setupWhatsappButton();
     paywallMsg("");
     showView("paywall");
   }
-}
-function setupWhatsappButton(){
-  var btn = $("whatsappBtn");
-  var numero = String(WHATSAPP_DONO || "").replace(/\D/g,"");
-  if(!numero || /^550+$/.test(numero)){
-    btn.href = "#";
-    btn.onclick = function(ev){
-      ev.preventDefault();
-      paywallMsg("O WhatsApp para pagamento ainda será configurado pelo responsável do app. Seu progresso continua salvo na sua conta.", "ok");
-    };
-    return;
-  }
-  var texto = "Olá! Meu teste grátis do Leve em 21 terminou e quero liberar meu acesso. "
-    + "Meu e-mail de cadastro é: " + (currentUser ? currentUser.email : "");
-  btn.href = "https://wa.me/" + numero + "?text=" + encodeURIComponent(texto);
-  btn.onclick = null;
 }
 $("verifyPaidBtn").addEventListener("click",function(){
   if(!sb || !currentUser) return;
@@ -1536,7 +1708,11 @@ $("verifyPaidBtn").addEventListener("click",function(){
   fetchProfile(currentUser).then(function(profile){
     btn.disabled = false; btn.textContent = "Já paguei — verificar meu acesso";
     currentProfile = profile;
-    if(profile.paid){ evaluateAccess(); }
+    if(isPaidActive()){ evaluateAccess(); }
+    else if(isPaidExpired()){
+      evaluateAccess();
+      paywallMsg("Consta um plano anterior vencido para esta conta. Se você já pagou a renovação, aguarde a confirmação do responsável e toque de novo aqui em alguns minutos.");
+    }
     else paywallMsg("Ainda não consta pagamento confirmado para esta conta. Se você já pagou, aguarde a confirmação do responsável e toque de novo aqui em alguns minutos.");
   }).catch(function(){
     btn.disabled = false; btn.textContent = "Já paguei — verificar meu acesso";
