@@ -359,6 +359,7 @@ body:not(.authed-active) nav.bottom{display:none!important}
 .link-btn{background:none;border:0;color:var(--green2);font-weight:900;text-decoration:underline;text-underline-offset:3px;min-height:44px;padding:8px 4px}
 .auth-links{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px}
 .auth-fine{font-size:.86rem;color:var(--muted);font-weight:600;margin-top:16px;text-align:center}
+.auth-hint{background:var(--bg2);border:1.5px solid var(--line);border-radius:14px;padding:11px 14px;font-weight:800;font-size:.92rem;line-height:1.45;margin-top:14px;text-align:center}
 .trial-banner{margin-top:20px;background:var(--card2);border:1.5px solid var(--line);border-radius:18px;padding:14px 18px;display:flex;justify-content:space-between;align-items:center;gap:8px 18px;flex-wrap:wrap;font-weight:900}
 .trial-banner .save-status{color:var(--muted);font-size:.88rem;font-weight:800}
 .paywall-wrap{padding-top:48px;padding-bottom:64px}
@@ -506,7 +507,9 @@ body:not(.authed-active) nav.bottom{display:none!important}
         <div class="auth-links">
           <button class="link-btn" id="switchModeBtn" type="button">Já tenho conta — entrar</button>
           <button class="link-btn" id="forgotBtn" type="button" hidden>Esqueci minha senha</button>
+          <button class="link-btn" id="resendBtn" type="button" hidden>Reenviar e-mail de confirmação</button>
         </div>
+        <p class="auth-hint" id="authHint">Já confirmou seu e-mail? Não cadastre de novo: toque em “Já tenho conta” e entre com o mesmo e-mail e a senha do cadastro.</p>
         <p class="auth-fine">Sem cartão no cadastro. Depois dos 3 dias grátis, continue a partir de R$ 6,66/mês no plano anual (mensal R$ 19,90 · trimestral R$ 39,90 · anual R$ 79,90), com pagamento online.</p>
       </div>
       <div id="resetMain" hidden>
@@ -1305,7 +1308,15 @@ var PAYMENT_LINKS = {
   anual: "https://pay.paggpay.com/p/XCY9PZZ9"
 };
 var TRIAL_DAYS = 3;
+/* Link oficial do app (o que é divulgado para os clientes).
+   Os e-mails de confirmação e de recuperação de senha sempre
+   voltam para cá — mesmo se o cadastro começou em um link antigo
+   ou numa prévia — para a sessão ficar salva no mesmo lugar onde
+   a pessoa vai usar o app, sem pedir cadastro de novo. */
+var APP_URL = "https://desafio-leve-21.netlify.app/";
 var sb = null;
+var justConfirmed = false;
+var pendingConfirmEmail = "";
 var currentUser = null;
 var currentProfile = null;
 var authMode = "signup";
@@ -1357,7 +1368,7 @@ function translateAuthError(err){
   if(low.indexOf("already registered") >= 0 || low.indexOf("already been registered") >= 0 || low.indexOf("user already exists") >= 0)
     return "Este e-mail já tem conta no Leve em 21. Toque em “Já tenho conta” e entre com sua senha.";
   if(low.indexOf("email not confirmed") >= 0)
-    return "Falta confirmar seu e-mail: abra a mensagem que enviamos para você e toque no link de confirmação. Depois volte aqui e entre.";
+    return "Falta confirmar seu e-mail: abra a mensagem que enviamos para você e toque no link de confirmação. Não chegou? Toque em “Reenviar e-mail de confirmação” aqui embaixo. Depois de confirmar, entre com o mesmo e-mail e senha — não precisa cadastrar de novo.";
   if(low.indexOf("password") >= 0 && (low.indexOf("at least") >= 0 || low.indexOf("should be") >= 0 || low.indexOf("weak") >= 0))
     return "Essa senha é muito curta ou fraca. Use pelo menos 6 caracteres, misturando letras e números.";
   if(low.indexOf("invalid email") >= 0 || low.indexOf("unable to validate email") >= 0)
@@ -1386,7 +1397,18 @@ function setAuthMode(mode){
   $("authSubmit").textContent = signup ? "Começar meus 3 dias grátis →" : "Entrar →";
   $("switchModeBtn").textContent = signup ? "Já tenho conta — entrar" : "Ainda não tenho conta — criar";
   $("authPassword").setAttribute("autocomplete", signup ? "new-password" : "current-password");
+  $("authHint").textContent = signup
+    ? "Já confirmou seu e-mail? Não cadastre de novo: toque em “Já tenho conta” e entre com o mesmo e-mail e a senha do cadastro."
+    : "Confirmou o e-mail agora? Entre aqui com o mesmo e-mail e a senha que você usou no cadastro.";
   authMsg("");
+}
+function showResend(email){
+  if(email) pendingConfirmEmail = email;
+  $("resendBtn").hidden = false;
+}
+function hideResend(){
+  pendingConfirmEmail = "";
+  $("resendBtn").hidden = true;
 }
 $("tabSignup").addEventListener("click",function(){ setAuthMode("signup"); });
 $("tabLogin").addEventListener("click",function(){ setAuthMode("login"); });
@@ -1400,12 +1422,51 @@ $("pwToggle").addEventListener("click",function(){
 });
 
 function appRedirectUrl(){
-  return window.location.href.split("#")[0].split("?")[0];
+  return APP_URL;
 }
 function setAuthBusy(busy){
   $("authSubmit").disabled = busy;
   if(busy) $("authSubmit").textContent = "Aguarde…";
   else setAuthMode(authMode);
+}
+
+function isAlreadyRegistered(err){
+  var low = ((err && err.message) || "").toLowerCase();
+  return low.indexOf("already registered") >= 0
+    || low.indexOf("already been registered") >= 0
+    || low.indexOf("user already exists") >= 0;
+}
+function isEmailNotConfirmed(err){
+  return ((err && err.message) || "").toLowerCase().indexOf("email not confirmed") >= 0;
+}
+/* A pessoa tentou cadastrar um e-mail que já tem conta (ex.: já
+   confirmou pelo e-mail e voltou para a tela de cadastro).
+   Em vez de mandar cadastrar de novo, tenta entrar direto com a
+   senha que ela acabou de digitar. */
+function loginAfterSignup(email, password){
+  return sb.auth.signInWithPassword({ email: email, password: password }).then(function(res){
+    setAuthBusy(false);
+    if(!res.error && res.data && res.data.session){
+      hideResend();
+      authMsg("Você já tinha conta — e já entrou! 🎉 Preparando seu desafio…", "ok");
+      handleSession(res.data.session);
+      return;
+    }
+    setAuthMode("login");
+    $("authEmail").value = email;
+    if(res.error && isEmailNotConfirmed(res.error)){
+      showResend(email);
+      authMsg("Este e-mail já tem conta, mas ainda falta confirmar. Abra a mensagem que enviamos para " + email + " e toque no link — ou toque em “Reenviar e-mail de confirmação” aqui embaixo. Depois de confirmar, entre aqui com a mesma senha. Não precisa cadastrar de novo.");
+      return;
+    }
+    authMsg("Este e-mail já tem conta no Leve em 21, então não precisa cadastrar de novo. Entre aqui com a senha do seu cadastro — se não lembrar, toque em “Esqueci minha senha”.");
+    $("authPassword").focus();
+  }).catch(function(err){
+    setAuthBusy(false);
+    setAuthMode("login");
+    $("authEmail").value = email;
+    authMsg(translateAuthError(err));
+  });
 }
 
 $("authForm").addEventListener("submit",function(ev){
@@ -1423,32 +1484,68 @@ $("authForm").addEventListener("submit",function(ev){
       email: email, password: password,
       options: { data: { name: name }, emailRedirectTo: appRedirectUrl() }
     }).then(function(res){
-      setAuthBusy(false);
-      if(res.error){ authMsg(translateAuthError(res.error)); return; }
+      if(res.error){
+        if(isAlreadyRegistered(res.error)){ loginAfterSignup(email, password); return; }
+        setAuthBusy(false);
+        authMsg(translateAuthError(res.error));
+        return;
+      }
       var user = res.data && res.data.user;
       var identities = user && user.identities;
       if(user && identities && identities.length === 0){
-        setAuthMode("login");
-        $("authEmail").value = email;
-        authMsg("Este e-mail já tem conta no Leve em 21. Entre com sua senha — ou toque em “Esqueci minha senha”.");
+        /* E-mail já cadastrado (o Supabase não devolve erro por
+           segurança): entra direto em vez de repetir o cadastro. */
+        loginAfterSignup(email, password);
         return;
       }
-      if(!res.data.session){
-        setAuthMode("login");
-        $("authEmail").value = email;
-        authMsg("Conta criada! 🎉 Enviamos um e-mail de confirmação para " + email + ". Abra a mensagem, toque no link e depois volte aqui para entrar e começar seus 3 dias grátis.", "ok");
+      setAuthBusy(false);
+      if(res.data.session){
+        /* Confirmação de e-mail desativada: já entra no app. */
+        hideResend();
+        authMsg("Conta criada! 🎉 Preparando seu desafio…", "ok");
+        handleSession(res.data.session);
         return;
       }
-      authMsg("Conta criada! Preparando seu desafio…", "ok");
-      handleSession(res.data.session);
+      /* Conta criada, falta confirmar pelo e-mail. */
+      setAuthMode("login");
+      $("authEmail").value = email;
+      showResend(email);
+      authMsg("Conta criada! 🎉 Enviamos um e-mail de confirmação para " + email + ". Abra a mensagem e toque no link: você entra direto no app e seus 3 dias grátis começam. Se o link abrir em outro navegador, volte aqui e entre nesta tela com o mesmo e-mail e senha — não cadastre de novo.", "ok");
     }).catch(function(err){ setAuthBusy(false); authMsg(translateAuthError(err)); });
   }else{
     sb.auth.signInWithPassword({ email: email, password: password }).then(function(res){
       setAuthBusy(false);
-      if(res.error){ authMsg(translateAuthError(res.error)); return; }
+      if(res.error){
+        if(isEmailNotConfirmed(res.error)) showResend(email);
+        authMsg(translateAuthError(res.error));
+        return;
+      }
+      hideResend();
       handleSession(res.data.session);
     }).catch(function(err){ setAuthBusy(false); authMsg(translateAuthError(err)); });
   }
+});
+
+$("resendBtn").addEventListener("click",function(){
+  if(!sb) return;
+  var email = ($("authEmail").value.trim().toLowerCase()) || pendingConfirmEmail;
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){
+    authMsg("Digite seu e-mail no campo acima e toque de novo em “Reenviar e-mail de confirmação”.");
+    $("authEmail").focus(); return;
+  }
+  $("resendBtn").disabled = true;
+  sb.auth.resend({
+    type: "signup", email: email,
+    options: { emailRedirectTo: appRedirectUrl() }
+  }).then(function(res){
+    $("resendBtn").disabled = false;
+    if(res.error){ authMsg(translateAuthError(res.error)); return; }
+    pendingConfirmEmail = email;
+    authMsg("Pronto! Se a conta de " + email + " ainda não foi confirmada, um novo link de confirmação está a caminho (confira também o spam). Toque no link do e-mail para entrar direto — ou, se você já confirmou antes, entre aqui com sua senha.", "ok");
+  }).catch(function(err){
+    $("resendBtn").disabled = false;
+    authMsg(translateAuthError(err));
+  });
 });
 
 $("forgotBtn").addEventListener("click",function(){
@@ -1513,17 +1610,32 @@ function fetchProfile(user, attempt){
   return sb.from("profiles").select("*").eq("id", user.id).maybeSingle().then(function(res){
     if(res.error) throw res.error;
     if(res.data) return res.data;
-    if(attempt < 3){
-      return new Promise(function(resolve){ setTimeout(resolve, 900); })
+    if(attempt < 2){
+      /* O perfil pode levar um instante para aparecer depois do
+         cadastro/confirmação pelo e-mail. */
+      return new Promise(function(resolve){ setTimeout(resolve, 800); })
         .then(function(){ return fetchProfile(user, attempt + 1); });
     }
-    // perfil ainda não apareceu (gatilho de cadastro): usa a data da conta
-    return {
+    /* Perfil não existe: cria o próprio perfil (sem sobrescrever
+       nada, caso ele apareça no meio do caminho) para o teste de
+       3 dias funcionar. O início do teste é a data de criação da
+       conta — fixa — para nunca reiniciar os 3 dias a cada entrada,
+       mesmo se a gravação do perfil falhar e cair no temporário. */
+    var fresh = {
       id: user.id,
       name: (user.user_metadata && user.user_metadata.name) || "",
-      trial_started_at: user.created_at,
+      trial_started_at: user.created_at || new Date().toISOString(),
       paid: false
     };
+    return sb.from("profiles")
+      .upsert(fresh, { onConflict: "id", ignoreDuplicates: true })
+      .select("*").maybeSingle()
+      .then(function(ins){
+        if(ins.data) return ins.data;
+        return sb.from("profiles").select("*").eq("id", user.id).maybeSingle()
+          .then(function(again){ return again.data || fresh; });
+      })
+      .catch(function(){ return fresh; });
   });
 }
 
@@ -1683,7 +1795,8 @@ function evaluateAccess(){
     var quando = daysLeft >= 2
       ? "faltam " + daysLeft + " dias de teste grátis"
       : "é o último dia do seu teste grátis";
-    $("trialText").textContent = "Olá, " + name + "! 👋 " + quando.charAt(0).toUpperCase() + quando.slice(1)
+    $("trialText").textContent = (justConfirmed ? "E-mail confirmado! 🎉 " : "")
+      + "Olá, " + name + "! 👋 " + quando.charAt(0).toUpperCase() + quando.slice(1)
       + " (até " + fmtDateTime(end) + "). Veja os planos para continuar →";
     showView("app");
     trialTimer = setInterval(function(){
@@ -1796,6 +1909,8 @@ function resetLocalState(){
 }
 function doLogout(){
   flushSaves();
+  justConfirmed = false;
+  hideResend();
   handledUserId = null;
   currentUser = null; currentProfile = null;
   if(trialTimer) clearInterval(trialTimer);
@@ -1813,7 +1928,15 @@ function handleSession(session){
     showView("auth");
     return;
   }
-  if(handlingUser || handledUserId === session.user.id) return;
+  if(handlingUser) return;
+  if(handledUserId === session.user.id){
+    /* Sessão renovada (TOKEN_REFRESHED etc.) de quem já entrou:
+       só atualiza o usuário. Se por algum motivo a tela de entrada
+       estiver aparecendo, volta para dentro do app. */
+    currentUser = session.user;
+    if(currentProfile && !$("authView").hidden && $("resetMain").hidden) evaluateAccess();
+    return;
+  }
   handlingUser = true;
   handledUserId = session.user.id;
   currentUser = session.user;
@@ -1833,6 +1956,38 @@ function handleSession(session){
   });
 }
 
+/* Lê o retorno dos links de e-mail (confirmação de cadastro e
+   recuperação de senha) antes de qualquer coisa apagar a URL.
+   O Supabase pode voltar de dois jeitos:
+   - implícito: #access_token=...&refresh_token=...&type=signup
+   - PKCE:      ?code=...  (trocado por sessão via exchangeCodeForSession)
+   Erros voltam como error/error_code/error_description. */
+function parseAuthReturn(){
+  var hashParams, queryParams;
+  try{ hashParams = new URLSearchParams((window.location.hash || "").replace(/^#/, "")); }
+  catch(e){ hashParams = new URLSearchParams(""); }
+  try{ queryParams = new URLSearchParams(window.location.search || ""); }
+  catch(e){ queryParams = new URLSearchParams(""); }
+  function pick(key){ return hashParams.get(key) || queryParams.get(key) || ""; }
+  return {
+    type: pick("type"),
+    code: pick("code"),
+    accessToken: pick("access_token"),
+    refreshToken: pick("refresh_token"),
+    error: pick("error"),
+    errorDescription: pick("error_description")
+  };
+}
+function cleanAuthUrl(authReturn){
+  var isAuthUrl = authReturn.code || authReturn.accessToken
+    || authReturn.error || authReturn.type;
+  if(isAuthUrl && window.history && window.history.replaceState){
+    /* Tira tokens/código/erro da barra de endereço (âncoras normais
+       do app, tipo #desafio, ficam intactas). */
+    window.history.replaceState(null, "", window.location.pathname);
+  }
+}
+
 function initAccount(){
   if(!window.supabase || !window.supabase.createClient){
     setAuthMode("signup");
@@ -1840,16 +1995,63 @@ function initAccount(){
     authMsg("Não foi possível conectar ao servidor do Leve em 21 agora. Verifique sua internet e recarregue a página para entrar ou criar sua conta.");
     return;
   }
-  sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  var authReturn = parseAuthReturn();
+  var isRecovery = authReturn.type === "recovery";
+  var isConfirmation = authReturn.type === "signup"
+    || authReturn.type === "invite" || authReturn.type === "magiclink";
+  var cameFromEmail = !!(authReturn.code || authReturn.accessToken
+    || authReturn.error || isRecovery || isConfirmation);
+
+  sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+    auth: {
+      detectSessionInUrl: true,
+      persistSession: true,
+      autoRefreshToken: true,
+      flowType: "implicit"
+    }
+  });
   setAuthMode("signup");
-  var hash = window.location.hash || "";
-  var isRecovery = hash.indexOf("type=recovery") >= 0;
-  if(hash.indexOf("error") >= 0){
-    setAuthMode("login");
-    authMsg("Esse link de e-mail expirou ou já foi usado. Entre com sua senha ou peça um novo link em “Esqueci minha senha”.");
+  if(cameFromEmail){
+    /* Não mostra a tela de cadastro enquanto confirma o acesso:
+       era isso que fazia a pessoa cadastrar de novo em loop. */
+    showView("boot");
+    $("bootText").textContent = isRecovery
+      ? "Abrindo a recuperação de senha…"
+      : "Confirmando seu e-mail e entrando no app…";
+    $("bootRetry").hidden = true;
   }
+
+  function enterWithSession(session){
+    if(!session || !session.user) return false;
+    if(isRecovery){
+      isRecovery = false;
+      currentUser = session.user;
+      showResetForm();
+      return true;
+    }
+    if(isConfirmation) justConfirmed = true;
+    hideResend();
+    handleSession(session);
+    return true;
+  }
+  function noSessionFromEmail(){
+    /* Link de e-mail sem sessão válida neste navegador (expirou,
+       já foi usado ou abriu em outro navegador). A conta existe:
+       orienta a ENTRAR, nunca a cadastrar de novo. */
+    setAuthMode("login");
+    showView("auth");
+    if(isRecovery){
+      authMsg("Esse link de recuperação expirou ou já foi usado. Digite seu e-mail acima e toque em “Esqueci minha senha” para receber um link novo.");
+      return;
+    }
+    showResend("");
+    authMsg(authReturn.error
+      ? "Esse link de confirmação expirou ou já foi usado. Se você já confirmou seu e-mail, entre aqui com o mesmo e-mail e a senha do cadastro — não cadastre de novo. Se ainda não confirmou, digite seu e-mail e toque em “Reenviar e-mail de confirmação”."
+      : "Seu e-mail foi confirmado! 🎉 Agora entre aqui com o mesmo e-mail e a senha que você usou no cadastro para começar seus 3 dias grátis — não precisa cadastrar de novo.");
+  }
+
   sb.auth.onAuthStateChange(function(event, session){
-    if(event === "PASSWORD_RECOVERY" || (isRecovery && session)){
+    if(event === "PASSWORD_RECOVERY"){
       isRecovery = false;
       currentUser = session ? session.user : currentUser;
       showResetForm();
@@ -1860,23 +2062,43 @@ function initAccount(){
       if($("resetMain").hidden) showView("auth");
       return;
     }
-    if(session) handleSession(session);
+    /* INITIAL_SESSION, SIGNED_IN, TOKEN_REFRESHED, USER_UPDATED:
+       havendo sessão, entra direto, sem pedir cadastro de novo. */
+    if(session) enterWithSession(session);
   });
+
+  /* Aguarda a sessão da URL ser processada e, se ela não vier
+     sozinha, tenta os caminhos manuais antes de mostrar qualquer
+     tela de cadastro/entrada. */
   sb.auth.getSession().then(function(res){
-    if(isRecovery && res.data.session){
-      currentUser = res.data.session.user;
-      showResetForm();
-      return;
+    var session = res && res.data ? res.data.session : null;
+    if(enterWithSession(session)){ cleanAuthUrl(authReturn); return null; }
+    if(authReturn.code){
+      return sb.auth.exchangeCodeForSession(authReturn.code).then(function(ex){
+        cleanAuthUrl(authReturn);
+        if(ex && !ex.error && enterWithSession(ex.data && ex.data.session)) return;
+        noSessionFromEmail();
+      }).catch(function(){ cleanAuthUrl(authReturn); noSessionFromEmail(); });
     }
-    if(res.data.session) handleSession(res.data.session);
-    else if($("authView").hidden && $("resetMain").hidden) showView("auth");
-    if(hash && window.history && window.history.replaceState){
-      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    if(authReturn.accessToken && authReturn.refreshToken){
+      return sb.auth.setSession({
+        access_token: authReturn.accessToken,
+        refresh_token: authReturn.refreshToken
+      }).then(function(sr){
+        cleanAuthUrl(authReturn);
+        if(sr && !sr.error && enterWithSession(sr.data && sr.data.session)) return;
+        noSessionFromEmail();
+      }).catch(function(){ cleanAuthUrl(authReturn); noSessionFromEmail(); });
     }
+    cleanAuthUrl(authReturn);
+    if(cameFromEmail){ noSessionFromEmail(); return null; }
+    if($("authView").hidden && $("resetMain").hidden) showView("auth");
+    return null;
   }).catch(function(){
+    cleanAuthUrl(authReturn);
     setAuthMode("login");
     showView("auth");
-    authMsg("Não foi possível conectar ao servidor agora. Verifique sua internet e tente entrar de novo.");
+    authMsg("Não foi possível conectar ao servidor agora. Verifique sua internet e tente entrar de novo com seu e-mail e senha.");
   });
 }
 initAccount();
@@ -1973,7 +2195,7 @@ initAccount();
 /* Service worker: guarda só o visual do app (página, ícones e
    imagens) para abrir rápido. Login e dados nunca são cacheados. */
 if("serviceWorker" in navigator){
-  navigator.serviceWorker.register("data:application/javascript;base64,LyogTGV2ZSBlbSAyMSDigJQgc2VydmljZSB3b3JrZXIKICAgQ2FjaGUgYXBlbmFzIGRvICJzaGVsbCIgZG8gYXBwIChww6FnaW5hLCDDrWNvbmVzIGUgaW1hZ2VucykuCiAgIE51bmNhIGNhY2hlaWEgYXV0ZW50aWNhw6fDo28gbmVtIGRhZG9zOiByZXF1aXNpw6fDtWVzIHBhcmEgb3V0cm9zCiAgIGRvbcOtbmlvcyAoU3VwYWJhc2UsIGZvbnRlcywgQ0ROKSBwYXNzYW0gZGlyZXRvIHBlbGEgcmVkZSwgZQogICBxdWFscXVlciBVUkwgY29tIGNhcmEgZGUgbG9naW4vdG9rZW4gdGFtYsOpbSBmaWNhIGZvcmEgZG8gY2FjaGUuICovCiJ1c2Ugc3RyaWN0IjsKCnZhciBDQUNIRSA9ICJsZXZlMjEtc2hlbGwtdjEiOwp2YXIgU0hFTEwgPSBbCiAgIi4uL2luZGV4Lmh0bWwiLAogICJtYW5pZmVzdC53ZWJtYW5pZmVzdCIsCiAgImljb24tMTkyLnBuZyIsCiAgImljb24tNTEyLnBuZyIsCiAgImljb24tbWFza2FibGUtNTEyLnBuZyIsCiAgImFwcGxlLXRvdWNoLWljb24ucG5nIiwKICAiaGVyby53ZWJwIiwKICAicHJhdG8ud2VicCIsCiAgInRyZWluby53ZWJwIgpdOwoKc2VsZi5hZGRFdmVudExpc3RlbmVyKCJpbnN0YWxsIiwgZnVuY3Rpb24gKGV2ZW50KSB7CiAgZXZlbnQud2FpdFVudGlsKAogICAgY2FjaGVzLm9wZW4oQ0FDSEUpLnRoZW4oZnVuY3Rpb24gKGNhY2hlKSB7CiAgICAgIC8vIGFsbFNldHRsZWQ6IHVtIGFycXVpdm8gcXVlIGZhbGhlIG7Do28gaW1wZWRlIG9zIGRlbWFpcwogICAgICByZXR1cm4gUHJvbWlzZS5hbGxTZXR0bGVkKAogICAgICAgIFNIRUxMLm1hcChmdW5jdGlvbiAodXJsKSB7IHJldHVybiBjYWNoZS5hZGQodXJsKTsgfSkKICAgICAgKTsKICAgIH0pLnRoZW4oZnVuY3Rpb24gKCkgeyByZXR1cm4gc2VsZi5za2lwV2FpdGluZygpOyB9KQogICk7Cn0pOwoKc2VsZi5hZGRFdmVudExpc3RlbmVyKCJhY3RpdmF0ZSIsIGZ1bmN0aW9uIChldmVudCkgewogIGV2ZW50LndhaXRVbnRpbCgKICAgIGNhY2hlcy5rZXlzKCkudGhlbihmdW5jdGlvbiAoa2V5cykgewogICAgICByZXR1cm4gUHJvbWlzZS5hbGwoa2V5cy5tYXAoZnVuY3Rpb24gKGtleSkgewogICAgICAgIHJldHVybiBrZXkgPT09IENBQ0hFID8gbnVsbCA6IGNhY2hlcy5kZWxldGUoa2V5KTsKICAgICAgfSkpOwogICAgfSkudGhlbihmdW5jdGlvbiAoKSB7IHJldHVybiBzZWxmLmNsaWVudHMuY2xhaW0oKTsgfSkKICApOwp9KTsKCmZ1bmN0aW9uIGlzU2Vuc2l0aXZlKHVybCkgewogIC8vIExvZ2luLCB0b2tlbnMgZSBkYWRvcyBkYSBjb250YSBudW5jYSBlbnRyYW0gbm8gY2FjaGUuCiAgcmV0dXJuIC9hdXRofHRva2VufGxvZ2lufHBhc3N3b3JkfHNlc3Npb258c3VwYWJhc2UvaS50ZXN0KHVybC5wYXRobmFtZSArIHVybC5zZWFyY2gpOwp9CgpzZWxmLmFkZEV2ZW50TGlzdGVuZXIoImZldGNoIiwgZnVuY3Rpb24gKGV2ZW50KSB7CiAgdmFyIHJlcSA9IGV2ZW50LnJlcXVlc3Q7CiAgaWYgKHJlcS5tZXRob2QgIT09ICJHRVQiKSByZXR1cm47CgogIHZhciB1cmw7CiAgdHJ5IHsgdXJsID0gbmV3IFVSTChyZXEudXJsKTsgfSBjYXRjaCAoZSkgeyByZXR1cm47IH0KCiAgLy8gT3V0cm8gZG9tw61uaW8gKFN1cGFiYXNlLCBHb29nbGUgRm9udHMsIENETik6IGRpcmV0byBwZWxhIHJlZGUuCiAgaWYgKHVybC5vcmlnaW4gIT09IHNlbGYubG9jYXRpb24ub3JpZ2luKSByZXR1cm47CiAgaWYgKGlzU2Vuc2l0aXZlKHVybCkpIHJldHVybjsKCiAgLy8gTmF2ZWdhw6fDo286IHJlZGUgcHJpbWVpcm8gKGFwcCBzZW1wcmUgYXR1YWxpemFkbyksCiAgLy8gY2FjaGUgc8OzIGNvbW8gcmVzZXJ2YSBzZSBlc3RpdmVyIHNlbSBpbnRlcm5ldC4KICBpZiAocmVxLm1vZGUgPT09ICJuYXZpZ2F0ZSIpIHsKICAgIGV2ZW50LnJlc3BvbmRXaXRoKAogICAgICBmZXRjaChyZXEpLnRoZW4oZnVuY3Rpb24gKHJlcykgewogICAgICAgIHZhciBjb3B5ID0gcmVzLmNsb25lKCk7CiAgICAgICAgY2FjaGVzLm9wZW4oQ0FDSEUpLnRoZW4oZnVuY3Rpb24gKGNhY2hlKSB7IGNhY2hlLnB1dChyZXEsIGNvcHkpOyB9KTsKICAgICAgICByZXR1cm4gcmVzOwogICAgICB9KS5jYXRjaChmdW5jdGlvbiAoKSB7CiAgICAgICAgcmV0dXJuIGNhY2hlcy5tYXRjaChyZXEpLnRoZW4oZnVuY3Rpb24gKGNhY2hlZCkgewogICAgICAgICAgcmV0dXJuIGNhY2hlZCB8fCBjYWNoZXMubWF0Y2goIi4uL2luZGV4Lmh0bWwiKTsKICAgICAgICB9KTsKICAgICAgfSkKICAgICk7CiAgICByZXR1cm47CiAgfQoKICAvLyBBcnF1aXZvcyBkbyBhcHAgKGltYWdlbnMsIMOtY29uZXMsIG1hbmlmZXN0KTogY2FjaGUgcHJpbWVpcm8sCiAgLy8gYXR1YWxpemFuZG8gZW0gc2VndW5kbyBwbGFubyBxdWFuZG8gaG91dmVyIHJlZGUuCiAgZXZlbnQucmVzcG9uZFdpdGgoCiAgICBjYWNoZXMubWF0Y2gocmVxKS50aGVuKGZ1bmN0aW9uIChjYWNoZWQpIHsKICAgICAgdmFyIG5ldHdvcmsgPSBmZXRjaChyZXEpLnRoZW4oZnVuY3Rpb24gKHJlcykgewogICAgICAgIGlmIChyZXMgJiYgcmVzLm9rKSB7CiAgICAgICAgICB2YXIgY29weSA9IHJlcy5jbG9uZSgpOwogICAgICAgICAgY2FjaGVzLm9wZW4oQ0FDSEUpLnRoZW4oZnVuY3Rpb24gKGNhY2hlKSB7IGNhY2hlLnB1dChyZXEsIGNvcHkpOyB9KTsKICAgICAgICB9CiAgICAgICAgcmV0dXJuIHJlczsKICAgICAgfSkuY2F0Y2goZnVuY3Rpb24gKCkgeyByZXR1cm4gY2FjaGVkOyB9KTsKICAgICAgcmV0dXJuIGNhY2hlZCB8fCBuZXR3b3JrOwogICAgfSkKICApOwp9KTsK").catch(function(){});
+  navigator.serviceWorker.register("data:application/javascript;base64,LyogTGV2ZSBlbSAyMSDigJQgc2VydmljZSB3b3JrZXIKICAgQ2FjaGUgYXBlbmFzIGRvICJzaGVsbCIgZG8gYXBwIChww6FnaW5hLCDDrWNvbmVzIGUgaW1hZ2VucykuCiAgIE51bmNhIGNhY2hlaWEgYXV0ZW50aWNhw6fDo28gbmVtIGRhZG9zOiByZXF1aXNpw6fDtWVzIHBhcmEgb3V0cm9zCiAgIGRvbcOtbmlvcyAoU3VwYWJhc2UsIGZvbnRlcywgQ0ROKSBwYXNzYW0gZGlyZXRvIHBlbGEgcmVkZSwgZQogICBxdWFscXVlciBVUkwgY29tIGNhcmEgZGUgbG9naW4vdG9rZW4gdGFtYsOpbSBmaWNhIGZvcmEgZG8gY2FjaGUuICovCiJ1c2Ugc3RyaWN0IjsKCnZhciBDQUNIRSA9ICJsZXZlMjEtc2hlbGwtdjIiOwp2YXIgU0hFTEwgPSBbCiAgIi4uL2luZGV4Lmh0bWwiLAogICJtYW5pZmVzdC53ZWJtYW5pZmVzdCIsCiAgImljb24tMTkyLnBuZyIsCiAgImljb24tNTEyLnBuZyIsCiAgImljb24tbWFza2FibGUtNTEyLnBuZyIsCiAgImFwcGxlLXRvdWNoLWljb24ucG5nIiwKICAiaGVyby53ZWJwIiwKICAicHJhdG8ud2VicCIsCiAgInRyZWluby53ZWJwIgpdOwoKc2VsZi5hZGRFdmVudExpc3RlbmVyKCJpbnN0YWxsIiwgZnVuY3Rpb24gKGV2ZW50KSB7CiAgZXZlbnQud2FpdFVudGlsKAogICAgY2FjaGVzLm9wZW4oQ0FDSEUpLnRoZW4oZnVuY3Rpb24gKGNhY2hlKSB7CiAgICAgIC8vIGFsbFNldHRsZWQ6IHVtIGFycXVpdm8gcXVlIGZhbGhlIG7Do28gaW1wZWRlIG9zIGRlbWFpcwogICAgICByZXR1cm4gUHJvbWlzZS5hbGxTZXR0bGVkKAogICAgICAgIFNIRUxMLm1hcChmdW5jdGlvbiAodXJsKSB7IHJldHVybiBjYWNoZS5hZGQodXJsKTsgfSkKICAgICAgKTsKICAgIH0pLnRoZW4oZnVuY3Rpb24gKCkgeyByZXR1cm4gc2VsZi5za2lwV2FpdGluZygpOyB9KQogICk7Cn0pOwoKc2VsZi5hZGRFdmVudExpc3RlbmVyKCJhY3RpdmF0ZSIsIGZ1bmN0aW9uIChldmVudCkgewogIGV2ZW50LndhaXRVbnRpbCgKICAgIGNhY2hlcy5rZXlzKCkudGhlbihmdW5jdGlvbiAoa2V5cykgewogICAgICByZXR1cm4gUHJvbWlzZS5hbGwoa2V5cy5tYXAoZnVuY3Rpb24gKGtleSkgewogICAgICAgIHJldHVybiBrZXkgPT09IENBQ0hFID8gbnVsbCA6IGNhY2hlcy5kZWxldGUoa2V5KTsKICAgICAgfSkpOwogICAgfSkudGhlbihmdW5jdGlvbiAoKSB7IHJldHVybiBzZWxmLmNsaWVudHMuY2xhaW0oKTsgfSkKICApOwp9KTsKCmZ1bmN0aW9uIGlzU2Vuc2l0aXZlKHVybCkgewogIC8vIExvZ2luLCB0b2tlbnMgZSBkYWRvcyBkYSBjb250YSBudW5jYSBlbnRyYW0gbm8gY2FjaGUuCiAgcmV0dXJuIC9hdXRofHRva2VufGxvZ2lufHBhc3N3b3JkfHNlc3Npb258c3VwYWJhc2UvaS50ZXN0KHVybC5wYXRobmFtZSArIHVybC5zZWFyY2gpOwp9CgpzZWxmLmFkZEV2ZW50TGlzdGVuZXIoImZldGNoIiwgZnVuY3Rpb24gKGV2ZW50KSB7CiAgdmFyIHJlcSA9IGV2ZW50LnJlcXVlc3Q7CiAgaWYgKHJlcS5tZXRob2QgIT09ICJHRVQiKSByZXR1cm47CgogIHZhciB1cmw7CiAgdHJ5IHsgdXJsID0gbmV3IFVSTChyZXEudXJsKTsgfSBjYXRjaCAoZSkgeyByZXR1cm47IH0KCiAgLy8gT3V0cm8gZG9tw61uaW8gKFN1cGFiYXNlLCBHb29nbGUgRm9udHMsIENETik6IGRpcmV0byBwZWxhIHJlZGUuCiAgaWYgKHVybC5vcmlnaW4gIT09IHNlbGYubG9jYXRpb24ub3JpZ2luKSByZXR1cm47CiAgaWYgKGlzU2Vuc2l0aXZlKHVybCkpIHJldHVybjsKCiAgLy8gTmF2ZWdhw6fDo286IHJlZGUgcHJpbWVpcm8gKGFwcCBzZW1wcmUgYXR1YWxpemFkbyksCiAgLy8gY2FjaGUgc8OzIGNvbW8gcmVzZXJ2YSBzZSBlc3RpdmVyIHNlbSBpbnRlcm5ldC4KICBpZiAocmVxLm1vZGUgPT09ICJuYXZpZ2F0ZSIpIHsKICAgIGV2ZW50LnJlc3BvbmRXaXRoKAogICAgICBmZXRjaChyZXEpLnRoZW4oZnVuY3Rpb24gKHJlcykgewogICAgICAgIHZhciBjb3B5ID0gcmVzLmNsb25lKCk7CiAgICAgICAgY2FjaGVzLm9wZW4oQ0FDSEUpLnRoZW4oZnVuY3Rpb24gKGNhY2hlKSB7IGNhY2hlLnB1dChyZXEsIGNvcHkpOyB9KTsKICAgICAgICByZXR1cm4gcmVzOwogICAgICB9KS5jYXRjaChmdW5jdGlvbiAoKSB7CiAgICAgICAgcmV0dXJuIGNhY2hlcy5tYXRjaChyZXEpLnRoZW4oZnVuY3Rpb24gKGNhY2hlZCkgewogICAgICAgICAgcmV0dXJuIGNhY2hlZCB8fCBjYWNoZXMubWF0Y2goIi4uL2luZGV4Lmh0bWwiKTsKICAgICAgICB9KTsKICAgICAgfSkKICAgICk7CiAgICByZXR1cm47CiAgfQoKICAvLyBBcnF1aXZvcyBkbyBhcHAgKGltYWdlbnMsIMOtY29uZXMsIG1hbmlmZXN0KTogY2FjaGUgcHJpbWVpcm8sCiAgLy8gYXR1YWxpemFuZG8gZW0gc2VndW5kbyBwbGFubyBxdWFuZG8gaG91dmVyIHJlZGUuCiAgZXZlbnQucmVzcG9uZFdpdGgoCiAgICBjYWNoZXMubWF0Y2gocmVxKS50aGVuKGZ1bmN0aW9uIChjYWNoZWQpIHsKICAgICAgdmFyIG5ldHdvcmsgPSBmZXRjaChyZXEpLnRoZW4oZnVuY3Rpb24gKHJlcykgewogICAgICAgIGlmIChyZXMgJiYgcmVzLm9rKSB7CiAgICAgICAgICB2YXIgY29weSA9IHJlcy5jbG9uZSgpOwogICAgICAgICAgY2FjaGVzLm9wZW4oQ0FDSEUpLnRoZW4oZnVuY3Rpb24gKGNhY2hlKSB7IGNhY2hlLnB1dChyZXEsIGNvcHkpOyB9KTsKICAgICAgICB9CiAgICAgICAgcmV0dXJuIHJlczsKICAgICAgfSkuY2F0Y2goZnVuY3Rpb24gKCkgeyByZXR1cm4gY2FjaGVkOyB9KTsKICAgICAgcmV0dXJuIGNhY2hlZCB8fCBuZXR3b3JrOwogICAgfSkKICApOwp9KTsK").catch(function(){});
 }
 </script>
 </body>
